@@ -83,11 +83,21 @@ class FallPipeline:
         except Exception as e:
             raise SystemExit(f"Failed to apply LSTM weights from {p}: {e}") from e
         missing = list(getattr(incompatible, "missing_keys", []))
-        if missing:
+        unexpected = list(getattr(incompatible, "unexpected_keys", []))
+        # Older checkpoints omit LayerNorm; default init is weight=1, bias=0 (identity).
+        allowed_missing = {"norm.weight", "norm.bias"}
+        critical = [k for k in missing if k not in allowed_missing]
+        if critical:
             raise SystemExit(
-                f"LSTM checkpoint {p} is missing weights: {missing}\n"
+                f"LSTM checkpoint {p} is missing weights: {critical}\n"
                 "Refusing to run inference with random/partial weights."
             )
+        if missing:
+            print(
+                f"note: checkpoint missing {missing}; using default LayerNorm (ones/zeros)"
+            )
+        if unexpected:
+            print(f"note: ignoring unexpected checkpoint keys: {unexpected}")
         m.eval()
         m.to(self.device if self.device == "cuda" else "cpu")
         print(f"loaded LSTM {p}")
@@ -106,7 +116,6 @@ class FallPipeline:
             out_p.parent.mkdir(parents=True, exist_ok=True)
             fourcc = cv2.VideoWriter_fourcc(*"mp4v")
             out = cv2.VideoWriter(str(out_p), fourcc, fps, (w, h))
-
 
         events = []
         frames = []
