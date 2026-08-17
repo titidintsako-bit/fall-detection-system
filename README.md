@@ -10,7 +10,7 @@ This is **not** a paper reproduction. Upstream [bakhtiyorjondadajonov/fall-detec
 
 ```bash
 pip install -r requirements.txt
-python detect_falls.py --input data/ward.mp4 --output output/ward_result.mp4 --json-log output/ward_events.json --csv-log output/ward_frames.csv --device cpu
+python detect_falls.py --input data/ward.mp4 --output output/ward_result.mp4 --device cpu
 ```
 
 Colab: `pip install -q -r requirements.txt`.
@@ -25,7 +25,7 @@ Default `--confidence` is **0.25**. A real ~8s ward clip (person falls onto a cr
 Video → YOLO11-Pose (17 COCO kpts) → BoT-SORT (ID)
       → 5 features (posture, height, speed, shape, quality)
       → LSTM (input 5, hidden 128, 2 layers, dropout 0.3, LayerNorm, 3 classes)
-      → annotated video + JSON/CSV
+      → annotated video + one JSON log
 ```
 
 Checkpoint: `models/checkpoints/best.pth`. Load uses `torch.load(..., weights_only=False)`. Missing or unreadable checkpoints **abort** — inference never silently uses random weights.
@@ -40,7 +40,7 @@ Colab notebook: [`notebooks/train_colab.ipynb`](notebooks/train_colab.ipynb) (fr
 
 ## JSON log
 
-`--json-log` writes:
+One results file: same name as `--output` with a `.json` extension (`output/ward_result.json`). Override with `--json-log` if you need a different path. It writes:
 
 ```json
 {
@@ -80,8 +80,6 @@ Colab notebook: [`notebooks/train_colab.ipynb`](notebooks/train_colab.ipynb) (fr
   }
 }
 ```
-
-`--csv-log` is a flat table: `frame,track_id,state,conf,p_normal,p_falling,p_fallen,x1,y1,x2,y2`.
 
 ## Tests
 

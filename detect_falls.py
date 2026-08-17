@@ -1,8 +1,7 @@
 """CLI entry point — YOLO11-Pose + BoT-SORT + LSTM fall detection.
 
 Usage:
-  python detect_falls.py --input data/ward.mp4 --output output/ward_result.mp4
-      --json-log output/ward_events.json --csv-log output/ward_frames.csv --device cpu
+  python detect_falls.py --input data/ward.mp4 --output output/ward_result.mp4 --device cpu
 """
 import argparse
 import json
@@ -22,13 +21,24 @@ def parse_args():
     )
     p.add_argument("--input", required=True, help="Input video file")
     p.add_argument("--output", default=None, help="Output annotated video (mp4)")
-    p.add_argument("--json-log", default=None, help="JSON event + per-frame log path")
-    p.add_argument("--csv-log", default=None, help="Flat per-frame CSV log path")
+    p.add_argument(
+        "--json-log",
+        default=None,
+        help="Results JSON (events + per-frame rows + summary). "
+        "Default: next to --output, same stem, .json",
+    )
     p.add_argument("--confidence", type=float, default=0.25, help="Fall confidence threshold")
     p.add_argument("--device", default="auto", help="auto | cuda | cpu")
     p.add_argument("--model", default="models/checkpoints/best.pth", help="LSTM checkpoint")
     p.add_argument("--yolo-model", default="yolo11n-pose.pt", help="YOLO pose weights")
     return p.parse_args()
+
+
+def default_json_path(output_path):
+    if not output_path:
+        return Path("output") / "ward_result.json"
+    p = Path(output_path)
+    return p.with_suffix(".json")
 
 
 def main():
@@ -39,6 +49,7 @@ def main():
             f"Input not found: {src}\n"
             "Place a video at that path, e.g. data/ward.mp4"
         )
+    json_path = Path(args.json_log) if args.json_log else default_json_path(args.output)
     pipe = FallPipeline(
         yolo_model=args.yolo_model,
         lstm_ckpt=args.model,
@@ -48,8 +59,7 @@ def main():
     result = pipe.process_video(
         str(src),
         output_path=args.output,
-        json_path=args.json_log,
-        csv_path=args.csv_log,
+        json_path=str(json_path),
     )
     summary = result["summary"]
     print(json.dumps(summary, indent=2))
@@ -58,10 +68,7 @@ def main():
     print(f"first fall: {first if first is not None else 'none'} | max FALLEN prob: {max_p:.3f}")
     if args.output:
         print(f"video -> {args.output}")
-    if args.json_log:
-        print(f"events -> {args.json_log}")
-    if args.csv_log:
-        print(f"csv -> {args.csv_log}")
+    print(f"results -> {json_path}")
     if summary.get("total_falls", 0) == 0:
         print(
             f"No falls detected (max FALLEN prob {max_p:.3f}). "

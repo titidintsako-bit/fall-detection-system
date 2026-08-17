@@ -1,5 +1,4 @@
 """End-to-end pipeline: YOLO11-Pose + BoT-SORT -> features -> LSTM -> video/json."""
-import csv
 import json
 import sys
 from pathlib import Path
@@ -94,7 +93,7 @@ class FallPipeline:
         print(f"loaded LSTM {p}")
         return m
 
-    def process_video(self, input_path, output_path=None, json_path=None, csv_path=None):
+    def process_video(self, input_path, output_path=None, json_path=None):
         cap = cv2.VideoCapture(str(input_path))
         if not cap.isOpened():
             raise SystemExit(f"cannot open {input_path}")
@@ -108,28 +107,6 @@ class FallPipeline:
             fourcc = cv2.VideoWriter_fourcc(*"mp4v")
             out = cv2.VideoWriter(str(out_p), fourcc, fps, (w, h))
 
-        csv_file = None
-        csv_writer = None
-        if csv_path:
-            csv_p = Path(csv_path)
-            csv_p.parent.mkdir(parents=True, exist_ok=True)
-            csv_file = csv_p.open("w", newline="", encoding="utf-8")
-            csv_writer = csv.writer(csv_file)
-            csv_writer.writerow(
-                [
-                    "frame",
-                    "track_id",
-                    "state",
-                    "conf",
-                    "p_normal",
-                    "p_falling",
-                    "p_fallen",
-                    "x1",
-                    "y1",
-                    "x2",
-                    "y2",
-                ]
-            )
 
         events = []
         frames = []
@@ -163,22 +140,6 @@ class FallPipeline:
                             "bbox": bbox,
                         }
                     )
-                    if csv_writer is not None:
-                        csv_writer.writerow(
-                            [
-                                frame_idx,
-                                int(tid),
-                                state,
-                                float(conf),
-                                float(probs.get("NORMAL", 0.0)),
-                                float(probs.get("FALLING", 0.0)),
-                                float(probs.get("FALLEN", 0.0)),
-                                bbox[0],
-                                bbox[1],
-                                bbox[2],
-                                bbox[3],
-                            ]
-                        )
                     x1, y1, x2, y2 = map(int, bbox)
                     color = COLORS.get(state, (255, 255, 255))
                     cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
@@ -226,8 +187,6 @@ class FallPipeline:
             cap.release()
             if out:
                 out.release()
-            if csv_file is not None:
-                csv_file.close()
 
         summary = {
             "total_falls": total_falls,
