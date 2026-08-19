@@ -26,11 +26,11 @@ class DummyLSTM(torch.nn.Module):
         super().__init__()
         self.fc = torch.nn.Linear(5, 3)
 
-    @torch.no_grad()
-    def predict(self, x):
+    def forward(self, x):
+        # Always predict FALLEN (class 2) with high confidence
         logits = torch.zeros(x.shape[0], 3)
         logits[:, 2] = 5.0
-        return torch.softmax(logits, dim=-1)
+        return logits
 
 
 def _kpts_from_bbox(x1, y1, x2, y2):
@@ -53,11 +53,11 @@ class TestFallDetector(unittest.TestCase):
         kpts = _kpts_from_bbox(10, 20, 40, 120)
         conf = np.ones(17, dtype=np.float32) * 0.9
         bbox = np.array([10, 20, 40, 120], dtype=np.float32)
-        feats, cy = extract_features(kpts, conf, bbox, prev_center_y=None, img_h=200)
+        feats, cog_h = extract_features(kpts, conf, bbox, prev_cog_height=None, img_h=200)
         self.assertEqual(feats.shape, (5,))
         self.assertEqual(feats.dtype, np.float32)
         self.assertTrue(np.all(np.isfinite(feats)))
-        self.assertGreater(cy, 0)
+        self.assertGreater(cog_h, 0)
 
     def test_warmup_emits_new_fall(self):
         tm = TrackManager(1, DummyLSTM(), conf_thresh=0.25)
@@ -207,14 +207,13 @@ class TestTrackManagerEdgeCases(unittest.TestCase):
             def __init__(self):
                 super().__init__()
                 self.fc = torch.nn.Linear(5, 3)
-            @torch.no_grad()
-            def predict(self, x):
+            def forward(self, x):
                 # logits: NORMAL=0, FALLING=0.2, FALLEN=0
                 # softmax -> FALLING ~0.39, which is > 0.25 but we set
                 # conf_thresh=0.5 so it gets demoted
                 logits = torch.zeros(x.shape[0], 3)
                 logits[:, 1] = 0.2
-                return torch.softmax(logits, dim=-1)
+                return logits
 
         tm = TrackManager(1, LowConfLSTM(), conf_thresh=0.5)
         det = {

@@ -19,15 +19,15 @@ class TrackManager:
         self.lstm = lstm
         self.conf_thresh = conf_thresh
         self.buf = deque(maxlen=30)
-        self.prev_cy = None
+        self.prev_cog_height = None
         self.state = "NORMAL"
         self.fallen_since = None
         self._prev_state = "NORMAL"
         self._new_fall = False
 
     def update(self, det, img_h, frame_idx=0):
-        feats, cy = extract_features(det["kpts"], det["conf"], det["bbox"], self.prev_cy, img_h)
-        self.prev_cy = cy
+        feats, cog_h = extract_features(det["kpts"], det["conf"], det["bbox"], self.prev_cog_height, img_h)
+        self.prev_cog_height = cog_h
         self.buf.append(feats)
         self._prev_state = self.state
 
@@ -47,7 +47,10 @@ class TrackManager:
         device = next(self.lstm.parameters()).device
         seq = seq.to(device)
         with torch.no_grad():
-            raw = self.lstm.predict(seq)[0].detach().cpu().numpy()
+            # Use forward() directly + softmax, NOT predict().
+            # Upstream predict() returns (class_idx, confidence), not probs.
+            logits = self.lstm.forward(seq)
+            raw = torch.softmax(logits, dim=-1)[0].detach().cpu().numpy()
         idx = int(np.argmax(raw))
         conf = float(raw[idx])
         cand = LABELS[idx]

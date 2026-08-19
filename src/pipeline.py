@@ -84,6 +84,12 @@ class FallPipeline:
         else:
             raise SystemExit(f"Unrecognized checkpoint format in {p}")
 
+        # --- key remapping ---
+        # Colab upstream names the LayerNorm "layer_norm.*"; our model
+        # uses "norm.*".  Rename on the fly so the trained weights load.
+        _REMAP = {"layer_norm.weight": "norm.weight", "layer_norm.bias": "norm.bias"}
+        sd = {_REMAP.get(k, k): v for k, v in sd.items()}
+
         m = FallDetector()
         try:
             incompatible = m.load_state_dict(sd, strict=False)
@@ -91,20 +97,16 @@ class FallPipeline:
             raise SystemExit(f"Failed to apply LSTM weights from {p}: {e}") from e
         missing = list(getattr(incompatible, "missing_keys", []))
         unexpected = list(getattr(incompatible, "unexpected_keys", []))
-        # Older checkpoints omit LayerNorm; default init is weight=1, bias=0 (identity).
-        allowed_missing = {"norm.weight", "norm.bias"}
-        critical = [k for k in missing if k not in allowed_missing]
-        if critical:
+        if missing:
             raise SystemExit(
-                f"LSTM checkpoint {p} is missing weights: {critical}\n"
+                f"LSTM checkpoint {p} is missing weights: {missing}\n"
                 "Refusing to run inference with random/partial weights."
             )
-        if missing:
-            print(
-                f"note: checkpoint missing {missing}; using default LayerNorm (ones/zeros)"
-            )
         if unexpected:
-            print(f"note: ignoring unexpected checkpoint keys: {unexpected}")
+            raise SystemExit(
+                f"LSTM checkpoint {p} has unexpected keys: {unexpected}\n"
+                "Refusing to run inference with mismatched weights."
+            )
         m.eval()
         m.to(self.device if self.device == "cuda" else "cpu")
         print(f"loaded LSTM {p}")
