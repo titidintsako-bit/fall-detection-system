@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
 
 import numpy as np
 import torch
@@ -127,13 +126,13 @@ def parse_args():
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--features-npz", default=None, help="Optional NPZ with X (N,30,5) and y")
     p.add_argument("--lr", type=float, default=1e-3)
+    p.add_argument("--export-onnx", default=None, help="Export trained model to ONNX (e.g. models/checkpoints/best.onnx)")
     return p.parse_args()
 
 
 def main():
     args = parse_args()
     torch.manual_seed(args.seed)
-    np.random.seed(args.seed)
     device = resolve_device(args.device)
     if args.features_npz:
         X, y = load_npz(args.features_npz)
@@ -199,6 +198,29 @@ def main():
         out,
     )
     print(f"saved {out}")
+
+    if args.export_onnx:
+        onnx_path = Path(args.export_onnx)
+        if not onnx_path.is_absolute():
+            onnx_path = ROOT / onnx_path
+        onnx_path.parent.mkdir(parents=True, exist_ok=True)
+        model.cpu()
+        model.eval()
+        dummy = torch.randn(1, SEQ_LEN, 5)
+        # Note: dynamic_axes is intentionally omitted — the TorchScript
+        # ONNX exporter cannot produce a working dynamic-batch LSTM.
+        # The exported model accepts batch_size=1 only, which matches
+        # real-time inference (one person at a time).
+        torch.onnx.export(
+            model,
+            dummy,
+            str(onnx_path),
+            input_names=["input"],
+            output_names=["logits"],
+            opset_version=17,
+            dynamo=False,
+        )
+        print(f"ONNX exported -> {onnx_path}")
 
 
 if __name__ == "__main__":

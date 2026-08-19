@@ -1,0 +1,48 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# ML artifacts
+models/checkpoints/*.pth
+models/checkpoints/*.onnx
+# Note: yolo11n-pose.pt at repo root is tracked (small pretrained weights)
+models/**/*.pt
+
+# Output
+output/*.mp4
+output/*.json
+output/*.jpg
+
+# Jupyter
+.ipynb_checkpoints/
+
+# pytest
+.pytest_cache/
+
+# Data (large files)
+data/*.mp4
+data/*.avi
+data/*.mov
+
+# Freebuff
+.freebuff/

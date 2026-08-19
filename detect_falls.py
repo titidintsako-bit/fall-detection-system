@@ -8,11 +8,7 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src"))
-
-from pipeline import FallPipeline  # noqa: E402
+from src.pipeline import FallPipeline
 
 
 def parse_args():
@@ -29,8 +25,14 @@ def parse_args():
     )
     p.add_argument("--confidence", type=float, default=0.25, help="Fall confidence threshold")
     p.add_argument("--device", default="auto", help="auto | cuda | cpu")
-    p.add_argument("--model", default="models/checkpoints/best.pth", help="LSTM checkpoint")
+    p.add_argument("--model", default="models/checkpoints/best.pth", help="LSTM checkpoint (.pth or .onnx)")
     p.add_argument("--yolo-model", default="yolo11n-pose.pt", help="YOLO pose weights")
+    p.add_argument(
+        "--onnx",
+        default=None,
+        help="Path to ONNX model — overrides --model. "
+        "Train with: python scripts/train_lstm.py --export-onnx models/checkpoints/best.onnx",
+    )
     return p.parse_args()
 
 
@@ -50,9 +52,10 @@ def main():
             "Place a video at that path, e.g. data/ward.mp4"
         )
     json_path = Path(args.json_log) if args.json_log else default_json_path(args.output)
+    lstm_path = args.onnx if args.onnx else args.model
     pipe = FallPipeline(
         yolo_model=args.yolo_model,
-        lstm_ckpt=args.model,
+        lstm_ckpt=lstm_path,
         device=args.device,
         conf_thresh=args.confidence,
     )

@@ -9,10 +9,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "src"))
-
 import numpy as np
 
 try:
@@ -20,9 +16,9 @@ try:
 except ImportError as e:  # pragma: no cover
     raise SystemExit(f"torch is required for tests: {e}") from e
 
-from feature_extraction import extract_features
+from src.feature_extraction import extract_features
 from models.fall_detector import FallDetector
-from track_manager import TrackManager
+from src.track_manager import TrackManager
 
 
 class DummyLSTM(torch.nn.Module):
@@ -90,6 +86,7 @@ class TestFallDetector(unittest.TestCase):
 
     def test_checkpoint_roundtrip_weights_only_false(self):
         m = FallDetector()
+        m.eval()
         with torch.no_grad():
             for p in m.parameters():
                 p.add_(0.01)
@@ -107,6 +104,128 @@ class TestFallDetector(unittest.TestCase):
         with torch.no_grad():
             after = m2(x)
         self.assertTrue(torch.allclose(before, after, atol=1e-5))
+
+
+class TestOnnxExport(unittest.TestCase):
+    """ONNX export + inference parity tests."""
+
+    def test_onnx_export_and_parity(self):
+        """Export a small model to ONNX and verify outputs match PyTorch."""
+        try:
+            import onnxruntime
+        except ImportError:
+            self.skipTest("onnxruntime not installed")
+
+        m = FallDetector()
+        m.eval()
+        with torch.no_grad():
+            for p in m.parameters():
+                p.add_(0.01)
+
+        x = torch.randn(1, 30, 5)
+        with torch.no_grad():
+            pt_logits = m(x)
+            pt_probs = torch.softmax(pt_logits, dim=-1)
+
+        with tempfile.TemporaryDirectory() as td:
+            onnx_path = Path(td) / "test.onnx"
+            torch.onnx.export(
+                m, x, str(onnx_path),
+                input_names=["input"], output_names=["logits"],
+                dynamic_axes={"input": {0: "batch"}, "logits": {0: "batch"}},
+                opset_version=17, dynamo=False,
+            )
+            self.assertTrue(onnx_path.is_file())
+
+            from src.onnx_wrapper import OnnxFallDetector
+            onnx_m = OnnxFallDetector(onnx_path)
+            onnx_probs = onnx_m.predict(x)
+
+        self.assertEqual(tuple(onnx_probs.shape), (1, 3))
+        self.assertTrue(
+            torch.allclose(pt_probs, onnx_probs, atol=1e-5),
+            f"max diff: {(pt_probs - onnx_probs).abs().max().item():.6f}"
+        )
+
+    def test_onnx_predict_returns_tensor(self):
+        try:
+            import onnxruntime
+        except ImportError:
+            self.skipTest("onnxruntime not installed")
+
+        m = FallDetector()
+        m.eval()
+        with tempfile.TemporaryDirectory() as td:
+            onnx_path = Path(td) / "test.onnx"
+            torch.onnx.export(
+                m, torch.randn(1, 30, 5), str(onnx_path),
+                input_names=["input"], output_names=["logits"],
+                opset_version=17, dynamo=False,
+            )
+            from src.onnx_wrapper import OnnxFallDetector
+            onnx_m = OnnxFallDetector(onnx_path)
+            result = onnx_m.predict(torch.randn(1, 30, 5))
+        self.assertIsInstance(result, torch.Tensor)
+        self.assertEqual(tuple(result.shape), (1, 3))
+        # Check probabilities sum to ~1
+        self.assertTrue(torch.allclose(result.sum(dim=-1), torch.ones(1), atol=1e-5))
+
+
+class TestTrackManagerEdgeCases(unittest.TestCase):
+    """Edge cases for TrackManager."""
+
+    def test_zero_detections_no_crash(self):
+        """TrackManager should handle missing keypoints gracefully."""
+        tm = TrackManager(1, DummyLSTM(), conf_thresh=0.25)
+        det = {
+            "kpts": np.zeros((17, 2), dtype=np.float32),
+            "conf": np.zeros(17, dtype=np.float32),
+            "bbox": np.array([0, 0, 1, 1], dtype=np.float32),
+        }
+        state, conf, feats, probs = tm.update(det, img_h=480, frame_idx=0)
+        self.assertIn(state, ["NORMAL", "FALLING", "FALLEN"])
+        self.assertEqual(feats.shape, (5,))
+        self.assertTrue(all(k in probs for k in ["NORMAL", "FALLING", "FALLEN"]))
+
+    def test_track_id_preserves_state(self):
+        """State should persist across multiple updates for the same track."""
+        tm = TrackManager(1, DummyLSTM(), conf_thresh=0.25)
+        det = {
+            "kpts": _kpts_from_bbox(10, 10, 30, 90),
+            "conf": np.ones(17, dtype=np.float32) * 0.9,
+            "bbox": np.array([10, 10, 30, 90], dtype=np.float32),
+        }
+        for i in range(5):
+            state, conf, _, _ = tm.update(det, img_h=100, frame_idx=i)
+        self.assertEqual(state, "NORMAL")
+        self.assertEqual(len(tm.buf), 5)
+
+    def test_confidence_below_thresh_demotes_to_normal(self):
+        """A FALLING prediction below conf_thresh should become NORMAL."""
+        class LowConfLSTM(torch.nn.Module):
+            """Returns logits where FALLING barely wins but below conf_thresh."""
+            def __init__(self):
+                super().__init__()
+                self.fc = torch.nn.Linear(5, 3)
+            @torch.no_grad()
+            def predict(self, x):
+                # logits: NORMAL=0, FALLING=0.2, FALLEN=0
+                # softmax -> FALLING ~0.39, which is > 0.25 but we set
+                # conf_thresh=0.5 so it gets demoted
+                logits = torch.zeros(x.shape[0], 3)
+                logits[:, 1] = 0.2
+                return torch.softmax(logits, dim=-1)
+
+        tm = TrackManager(1, LowConfLSTM(), conf_thresh=0.5)
+        det = {
+            "kpts": _kpts_from_bbox(10, 10, 30, 90),
+            "conf": np.ones(17, dtype=np.float32) * 0.9,
+            "bbox": np.array([10, 10, 30, 90], dtype=np.float32),
+        }
+        # Fill buffer to 30 frames
+        for i in range(30):
+            state, conf, _, _ = tm.update(det, img_h=100, frame_idx=i)
+        self.assertEqual(state, "NORMAL")
 
 
 if __name__ == "__main__":

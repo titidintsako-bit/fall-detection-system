@@ -1,18 +1,15 @@
 """End-to-end pipeline: YOLO11-Pose + BoT-SORT -> features -> LSTM -> video/json."""
 import json
-import sys
 from pathlib import Path
 
 import cv2
 import numpy as np
 import torch
 
-from detector import PoseTracker
-from track_manager import TrackManager
+from src.detector import PoseTracker
+from src.track_manager import TrackManager
 
 _ROOT = Path(__file__).resolve().parents[1]
-if str(_ROOT) not in sys.path:
-    sys.path.insert(0, str(_ROOT))
 
 LABELS = ["NORMAL", "FALLING", "FALLEN"]
 COLORS = {"NORMAL": (0, 255, 0), "FALLING": (0, 0, 255), "FALLEN": (0, 165, 255)}
@@ -52,14 +49,24 @@ class FallPipeline:
         return d
 
     def _load_lstm(self, ckpt):
-        from models.fall_detector import FallDetector
-
         p = _resolve_ckpt(ckpt)
         if not p.is_file():
             raise SystemExit(
                 f"LSTM checkpoint not found: {p}\n"
                 f"Train one with: python scripts/train_lstm.py --out {ckpt}"
             )
+
+        # --- ONNX path ---
+        if p.suffix == ".onnx":
+            from src.onnx_wrapper import OnnxFallDetector
+
+            m = OnnxFallDetector(p)
+            print(f"loaded ONNX LSTM {p}")
+            return m
+
+        # --- PyTorch path ---
+        from models.fall_detector import FallDetector
+
         map_loc = self.device if self.device in ("cpu", "cuda") else "cpu"
         try:
             blob = torch.load(p, map_location=map_loc, weights_only=False)

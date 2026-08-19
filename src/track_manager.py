@@ -4,7 +4,7 @@ from collections import deque
 import numpy as np
 import torch
 
-from feature_extraction import extract_features
+from src.feature_extraction import extract_features
 
 LABELS = ["NORMAL", "FALLING", "FALLEN"]
 
