@@ -1,4 +1,4 @@
-"""Lightweight tests — no ultralytics / YOLO.
+"""Lightweight tests â€” no ultralytics / YOLO.
 
 Run:
   python -m pytest tests -q
@@ -225,6 +225,137 @@ class TestTrackManagerEdgeCases(unittest.TestCase):
         for i in range(30):
             state, conf, _, _ = tm.update(det, img_h=100, frame_idx=i)
         self.assertEqual(state, "NORMAL")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TestStateLatching(unittest.TestCase):
+    """State latching prevents flickering after fall detection."""
+
+    def _make_det(self, x1=10, y1=10, x2=30, y2=90):
+        return {
+            "kpts": _kpts_from_bbox(x1, y1, x2, y2),
+            "conf": np.ones(17, dtype=np.float32) * 0.9,
+            "bbox": np.array([x1, y1, x2, y2], dtype=np.float32),
+        }
+
+    def _fill_warmup(self, tm, n=30):
+        """Fill the sliding window past the 30-frame warmup."""
+        for i in range(n):
+            tm.update(self._make_det(), img_h=100, frame_idx=i)
+
+    def test_latching_prevents_flickering(self):
+        """After 3 consecutive FALLING frames, state should stay FALLEN
+        even if the model reverts to NORMAL on subsequent frames."""
+        # FlickeringLSTM: FALLING for 5 frames, then NORMAL forever
+        call_count = [0]
+
+        class FlickeringLSTM(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.fc = torch.nn.Linear(5, 3)
+            def forward(self, x):
+                call_count[0] += 1
+                logits = torch.zeros(x.shape[0], 3)
+                # First 5 calls: FALLING with high conf
+                if call_count[0] <= 5:
+                    logits[:, 1] = 5.0  # FALLING
+                # Then: NORMAL with high conf
+                else:
+                    logits[:, 0] = 5.0  # NORMAL
+                return logits
+
+        lstm = FlickeringLSTM()
+        tm = TrackManager(1, lstm, conf_thresh=0.25)
+        self._fill_warmup(tm)
+
+        # Now simulate: 5 FALLING frames (should lock after 3)
+        states = []
+        for i in range(30, 50):
+            state, _, _, _ = tm.update(self._make_det(), img_h=100, frame_idx=i)
+            states.append(state)
+
+        # After 3 consecutive FALLING â†’ locked to FALLEN
+        # Frames 30-34: FALLING (5 calls), then NORMAL (calls 6+)
+        # Frames 33+: should be locked to FALLEN
+        self.assertIn("FALLEN", states, "Should have entered FALLEN state")
+        # Once locked, it should STAY FALLEN even though model says NORMAL
+        locked_states = states[5:]  # after model switches to NORMAL
+        self.assertTrue(
+            all(s == "FALLEN" for s in locked_states),
+            f"Should stay FALLEN after lock, got: {locked_states[:10]}..."
+        )
+
+    def test_recovery_after_sustained_normal(self):
+        """After locking to FALLEN, recovery to NORMAL should require
+        sustained NORMAL predictions (20+ frames)."""
+        call_count = [0]
+
+        class FallThenRecoverLSTM(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.fc = torch.nn.Linear(5, 3)
+            def forward(self, x):
+                call_count[0] += 1
+                logits = torch.zeros(x.shape[0], 3)
+                # Calls 1-5: FALLING
+                if call_count[0] <= 5:
+                    logits[:, 1] = 5.0
+                # Calls 6+: NORMAL
+                else:
+                    logits[:, 0] = 5.0
+                return logits
+
+        lstm = FallThenRecoverLSTM()
+        tm = TrackManager(1, lstm, conf_thresh=0.25)
+        self._fill_warmup(tm)
+
+        # Run 50 frames after warmup
+        states = []
+        for i in range(30, 80):
+            state, _, _, _ = tm.update(self._make_det(), img_h=100, frame_idx=i)
+            states.append(state)
+
+        # Frame 29 (last warmup) triggers 1st LSTM call (call_count=1).
+        # Frames 30-31: call_count 2-3, lock on frame 31 (3rd fall prediction).
+        self.assertEqual(states[0], "FALLING")
+        self.assertEqual(states[1], "FALLEN", "Should lock after 3rd consecutive fall")
+        # Should stay FALLEN for a while (model reverts to NORMAL but latch holds)
+        self.assertTrue(all(s == "FALLEN" for s in states[2:23]))
+        # Should eventually recover (20 consecutive NORMAL, unlock)
+        self.assertEqual(states[-1], "NORMAL", "Should recover to NORMAL after 20 NORMAL frames")
+
+    def test_flicker_during_warmup_no_lock(self):
+        """Latching should not engage during the 30-frame warmup period."""
+        call_count = [0]
+
+        class WarmupFlickerLSTM(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.fc = torch.nn.Linear(5, 3)
+            def forward(self, x):
+                call_count[0] += 1
+                logits = torch.zeros(x.shape[0], 3)
+                # Alternate FALLING and NORMAL every frame
+                if call_count[0] % 2 == 0:
+                    logits[:, 1] = 5.0  # FALLING
+                else:
+                    logits[:, 0] = 5.0  # NORMAL
+                return logits
+
+        lstm = WarmupFlickerLSTM()
+        tm = TrackManager(1, lstm, conf_thresh=0.25)
+
+        # During warmup, latching should not engage
+        states = []
+        for i in range(20):
+            state, _, _, _ = tm.update(self._make_det(), img_h=100, frame_idx=i)
+            states.append(state)
+
+        # No FALLEN should persist since model alternates and warmup does not lock
+        self.assertFalse(tm._fall_locked, "Should not be locked during warmup")
 
 
 if __name__ == "__main__":
