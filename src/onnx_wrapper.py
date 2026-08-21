@@ -34,7 +34,7 @@ class OnnxFallDetector:
         Args:
             x: torch.Tensor of shape (B, 30, 5) or numpy array.
         Returns:
-            torch.Tensor of shape (B, 3) with probabilities.
+            torch.Tensor of shape (B, 4) with probabilities [NORMAL, SITTING, FALLING, FALLEN].
         """
         import torch
 

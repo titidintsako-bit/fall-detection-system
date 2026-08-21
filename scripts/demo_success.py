@@ -27,10 +27,9 @@ def synth_seq(state):
     seq=[]
     for i in range(30):
         if state=="NORMAL":
-            # angle 0.1, height 0.3, speed 0.05, shape 0.15, quality 0.9
-            seq.append([0.1, 0.3, 0.05, 0.15, 0.9])
+            seq.append([0.05, 0.50, 0.01, 0.40, 0.90])
         else:
-            seq.append([0.8, 0.9, 0.1, 0.7, 0.8])
+            seq.append([0.25, 0.75, 0.00, 1.00, 0.82])
     return np.array(seq, dtype=np.float32)
 
 for label in ["NORMAL","FALLEN"]:

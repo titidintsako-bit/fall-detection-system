@@ -11,8 +11,13 @@ from src.track_manager import TrackManager
 
 _ROOT = Path(__file__).resolve().parents[1]
 
-LABELS = ["NORMAL", "FALLING", "FALLEN"]
-COLORS = {"NORMAL": (0, 255, 0), "FALLING": (0, 0, 255), "FALLEN": (0, 165, 255)}
+LABELS = ["NORMAL", "SITTING", "FALLING", "FALLEN"]
+COLORS = {
+    "NORMAL": (0, 255, 0),
+    "SITTING": (255, 200, 0),   # yellow for sitting
+    "FALLING": (0, 0, 255),     # red for falling
+    "FALLEN": (0, 165, 255),    # orange for fallen
+}
 
 
 def _resolve_ckpt(ckpt):
@@ -130,8 +135,10 @@ class FallPipeline:
         frames = []
         frame_idx = 0
         total_falls = 0
+        total_sits = 0
         max_fallen_prob = 0.0
         first_fall_timestamp = None
+        first_sit_timestamp = None
         try:
             while True:
                 ret, frame = cap.read()
@@ -167,7 +174,7 @@ class FallPipeline:
                             x, y = float(xy[0]), float(xy[1])
                             if x > 0 or y > 0:
                                 cv2.circle(frame, (int(x), int(y)), 3, color, -1)
-                    label = f"ID:{tid} {state} {conf:.2f}"
+                    label = f"Person:{tid} {state} {conf:.2f}"
                     if state == "FALLEN":
                         label += f" ({self.managers[tid].fallen_duration(frame_idx, fps):.0f}s)"
                     cv2.putText(
@@ -187,11 +194,24 @@ class FallPipeline:
                         total_falls += 1
                         if first_fall_timestamp is None:
                             first_fall_timestamp = ts
+                    if self.managers[tid].is_new_sit():
+                        ev = {
+                            "type": "sit",
+                            "track_id": int(tid),
+                            "start_frame": frame_idx,
+                            "timestamp_start": ts,
+                            "confidence": float(conf),
+                            "probs": {k: float(v) for k, v in probs.items()},
+                        }
+                        events.append(ev)
+                        total_sits += 1
+                        if first_sit_timestamp is None:
+                            first_sit_timestamp = ts
                 frames.append({"frame": frame_idx, "timestamp": ts, "tracks": track_rows})
                 cv2.rectangle(frame, (0, h - 30), (w, h), (0, 0, 0), -1)
                 cv2.putText(
                     frame,
-                    f"Falls:{total_falls} Tracked:{len(dets)}",
+                    f"Falls:{total_falls} Sits:{total_sits} Tracked:{len(dets)}",
                     (10, h - 10),
                     cv2.FONT_HERSHEY_SIMPLEX,
                     0.6,
@@ -208,11 +228,13 @@ class FallPipeline:
 
         summary = {
             "total_falls": total_falls,
+            "total_sits": total_sits,
             "persons_tracked": len(self.managers),
             "frames": frame_idx,
             "fps": fps,
             "max_fallen_prob": float(max_fallen_prob),
             "first_fall_timestamp": first_fall_timestamp,
+            "first_sit_timestamp": first_sit_timestamp,
             "confidence_threshold": float(self.conf_thresh),
         }
         result = {"events": events, "frames": frames, "summary": summary}

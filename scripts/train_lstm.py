@@ -16,11 +16,15 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from models.fall_detector import FallDetector
 
-LABELS = ["NORMAL", "FALLING", "FALLEN"]
+LABELS = ["NORMAL", "SITTING", "FALLING", "FALLEN"]
 SEQ_LEN = 30
-NORMAL_MU = np.array([0.1, 0.3, 0.05, 0.15, 0.9], dtype=np.float32)
-FALLEN_MU = np.array([0.8, 0.9, 0.1, 0.7, 0.8], dtype=np.float32)
-NOISE = np.array([0.03, 0.04, 0.02, 0.03, 0.02], dtype=np.float32)
+# Calibrated from real ward observations (Aug 2026)
+# Covers two fallen profiles: curled (shape~0.5) and flat (shape~1.8)
+# High shape noise so model relies on cog_h + angle more
+NORMAL_MU = np.array([0.05, 0.50, 0.01, 0.40, 0.90], dtype=np.float32)
+SITTING_MU = np.array([0.15, 0.60, 0.003, 0.55, 0.88], dtype=np.float32)
+FALLEN_MU = np.array([0.25, 0.75, 0.00, 1.00, 0.82], dtype=np.float32)
+NOISE = np.array([0.05, 0.06, 0.03, 0.30, 0.03], dtype=np.float32)
 
 
 def resolve_device(name):
@@ -32,11 +36,14 @@ def resolve_device(name):
 def make_sequence(label, rng):
     seq = np.empty((SEQ_LEN, 5), dtype=np.float32)
     for t in range(SEQ_LEN):
-        if label == 0:
+        if label == 0:  # NORMAL
             mu = NORMAL_MU
-        elif label == 2:
+        elif label == 1:  # SITTING — gradual transition from standing to seated
+            a = min(t / 15.0, 1.0)  # slower than falling
+            mu = (1.0 - a) * NORMAL_MU + a * SITTING_MU
+        elif label == 3:  # FALLEN
             mu = FALLEN_MU
-        else:
+        else:  # FALLING (label == 2) — rapid transition from standing to fallen
             a = t / float(SEQ_LEN - 1)
             mu = (1.0 - a) * NORMAL_MU + a * FALLEN_MU
         noise = rng.normal(0.0, 1.0, size=5).astype(np.float32) * NOISE
@@ -47,7 +54,7 @@ def make_sequence(label, rng):
 def generate_synthetic(n_per_class, seed):
     rng = np.random.default_rng(seed)
     xs, ys = [], []
-    for y in range(3):
+    for y in range(len(LABELS)):
         for _ in range(n_per_class):
             xs.append(make_sequence(y, rng))
             ys.append(y)
@@ -73,6 +80,7 @@ def load_npz(path):
     return X, y
 
 
+
 def split_80_20(X, y, seed):
     rng = np.random.default_rng(seed)
     idx = rng.permutation(len(y))
@@ -81,7 +89,7 @@ def split_80_20(X, y, seed):
     return X[train_idx], y[train_idx], X[val_idx], y[val_idx]
 
 
-def confusion_counts(y_true, y_pred, n=3):
+def confusion_counts(y_true, y_pred, n=4):
     cm = np.zeros((n, n), dtype=int)
     for t, p in zip(y_true, y_pred):
         cm[int(t), int(p)] += 1

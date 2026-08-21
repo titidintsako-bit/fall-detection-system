@@ -1,11 +1,11 @@
-"""LSTM classifier — 5 features, 30 frames -> 3 states (NORMAL/FALLING/FALLEN)
-Replicates bakhtiyorjondadajonov: 2 layers, 128 hidden, dropout 0.3, LayerNorm, 201,859 params
+"""LSTM classifier — 5 features, 30 frames -> 4 states (NORMAL/SITTING/FALLING/FALLEN)
+2 layers, 128 hidden, dropout 0.3, LayerNorm.
 """
 import torch
 import torch.nn as nn
 
 class FallDetector(nn.Module):
-    def __init__(self, input_dim=5, hidden=128, layers=2, dropout=0.3, num_classes=3):
+    def __init__(self, input_dim=5, hidden=128, layers=2, dropout=0.3, num_classes=4):
         super().__init__()
         self.lstm = nn.LSTM(input_dim, hidden, num_layers=layers, batch_first=True, dropout=dropout if layers>1 else 0)
         self.norm = nn.LayerNorm(hidden)
@@ -24,5 +24,5 @@ class FallDetector(nn.Module):
     def predict(self, x, threshold=0.4):
         logits = self.forward(x)
         probs = torch.softmax(logits, dim=-1)
-        # probs: [NORMAL, FALLING, FALLEN]
+        # probs: [NORMAL, SITTING, FALLING, FALLEN]
         return probs
