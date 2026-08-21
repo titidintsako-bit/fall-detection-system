@@ -4,8 +4,6 @@ YOLO11-Pose + BoT-SORT tracking + a 5-feature LSTM that labels each person `NORM
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/titidintsako-bit/fall-detection-ml-project/blob/master/notebooks/train_colab.ipynb)
 
-> **Note:** This is **not** a paper reproduction. Upstream [bakhtiyorjondadajonov/fall-detection-vison](https://github.com/bakhtiyorjondadajonov/fall-detection-vison) reports 98.2% accuracy on UR Fall + Le2i + synthetic data. That figure is **theirs**; this repo does not claim it.
-
 ---
 
 ## Quick Start
