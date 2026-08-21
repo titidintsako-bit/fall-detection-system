@@ -1,8 +1,8 @@
-# Fall Detection System
+# Fall Detection ML Project
 
 YOLO11-Pose + BoT-SORT tracking + a 5-feature LSTM that labels each person `NORMAL` / `FALLING` / `FALLEN`. Built for ward/corridor clips (one or more people, crash-pad drills included).
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/titidintsako-bit/fall-detection-system/blob/master/notebooks/train_colab.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/titidintsako-bit/fall-detection-ml-project/blob/master/notebooks/train_colab.ipynb)
 
 > **Note:** This is **not** a paper reproduction. Upstream [bakhtiyorjondadajonov/fall-detection-vison](https://github.com/bakhtiyorjondadajonov/fall-detection-vison) reports 98.2% accuracy on UR Fall + Le2i + synthetic data. That figure is **theirs**; this repo does not claim it.
 
@@ -99,7 +99,7 @@ python scripts/train_lstm.py --epochs 25 --device auto --out models/checkpoints/
 
 Use the free T4 GPU in Google Colab (~10 minutes):
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/titidintsako-bit/fall-detection-system/blob/master/notebooks/train_colab.ipynb)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/titidintsako-bit/fall-detection-ml-project/blob/master/notebooks/train_colab.ipynb)
 
 Real videos still need YOLO-Pose at inference (not included in Colab training).
 
@@ -179,7 +179,7 @@ cat output/ur_fall_result.json
 ## Project Structure
 
 ```
-fall-detection-system/
+fall-detection-ml-project/
 ├── detect_falls.py          # CLI entry point
 ├── src/
 │   ├── detector.py          # YOLO11-Pose + BoT-SORT wrapper
