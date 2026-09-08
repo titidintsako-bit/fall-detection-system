@@ -3,8 +3,6 @@ Generates synthetic sequences and runs video demo with simple blob tracking.
 """
 import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import numpy as np
 import torch
@@ -29,10 +27,9 @@ def synth_seq(state):
     seq=[]
     for i in range(30):
         if state=="NORMAL":
-            # angle 0.1, height 0.3, speed 0.05, shape 0.15, quality 0.9
-            seq.append([0.1, 0.3, 0.05, 0.15, 0.9])
+            seq.append([0.05, 0.50, 0.01, 0.40, 0.90])
         else:
-            seq.append([0.8, 0.9, 0.1, 0.7, 0.8])
+            seq.append([0.25, 0.75, 0.00, 1.00, 0.82])
     return np.array(seq, dtype=np.float32)
 
 for label in ["NORMAL","FALLEN"]:
@@ -41,9 +38,9 @@ for label in ["NORMAL","FALLEN"]:
         probs = m.predict(seq)
         print(f"{label}: probs={probs[0].numpy().round(3)} pred={['NORMAL','FALLING','FALLEN'][int(np.argmax(probs[0].numpy()))]}")
 
-# 2. Video demo with contour fallback (no YOLO needed) — uses data/sample.mp4
+# 2. Video demo with contour fallback (no YOLO needed) — uses data/ward.mp4
 print("\n=== Video Demo (contour fallback, no YOLO) ===")
-cap = cv2.VideoCapture("data/sample.mp4")
+cap = cv2.VideoCapture("data/ward.mp4")
 if not cap.isOpened():
     print("no sample video")
     sys.exit(0)
@@ -51,9 +48,7 @@ w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)); h = int(cap.get(cv2.CAP_PROP_FRAME_H
 fourcc = cv2.VideoWriter_fourcc(*"mp4v")
 out = cv2.VideoWriter("output/demo_success.mp4", fourcc, 10, (w,h))
 # simple per-frame heuristic mimics 5 features from blob
-import sys
-sys.path.insert(0, "src")
-from feature_extraction import extract_features
+from src.feature_extraction import extract_features
 
 # Mock keypoints for synthetic white rect video: estimate from contour
 from collections import deque

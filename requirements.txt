@@ -1,15 +1,16 @@
-# Fall Detection - YOLO11-Pose + BoT-SORT + LSTM (replicating bakhtiyorjondadajonov/fall-detection-vison)
-# Tested on Python 3.10-3.13, CUDA 11.8 / 12.x for YOLO
+# Fall detection — YOLO11-Pose + BoT-SORT + LSTM
+# Python 3.10–3.13. Colab: pip install -q -r requirements.txt
 torch>=2.1
 torchvision>=0.16
-ultralytics>=8.2  # YOLO11-Pose + BoT-SORT tracker (includes onnx)
+ultralytics>=8.2,<8.5
 opencv-python-headless>=4.8
-numpy>=1.24,<2
+numpy>=1.24
 scipy>=1.11
 scikit-learn>=1.3
 matplotlib>=3.7
 tqdm>=4.66
 PyYAML>=6.0
+lap>=0.5
 onnx>=1.14
-onnxruntime>=1.16  # CPU fallback when not using ultralytics directly
-gradio>=4.0  # optional demo
+onnxruntime>=1.16
+# gradio>=4.0  # optional demo UI
